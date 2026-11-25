@@ -101,6 +101,20 @@ The IOC then enables `Pva1` callbacks, publishing decoded arrays as
 calibration, or enable full-rate image, secondary preview, raw or histogram
 channels.
 
+Startup also processes `Stats1:StatsProfInit_` after autosave restoration to
+enable NDStats callbacks, statistics, centroid and horizontal/vertical profile
+computation for the Phoebus preview display. Older TPX4 startup files loaded
+the profile records without running this initializer, leaving the plots empty
+when `Stats1:ComputeProfiles` was disabled. On an already running IOC, enable
+the profiles without restarting by entering this at its EPICS prompt:
+
+```text
+dbpf("TPX4-TEST:Stats1:StatsProfInit_.PROC", "1")
+```
+
+The profiles update when the next preview frame arrives. Substitute the actual
+prefix if it differs from `TPX4-TEST:`.
+
 Expected discovery readbacks include:
 
 ```text
