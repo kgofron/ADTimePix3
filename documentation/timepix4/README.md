@@ -24,6 +24,11 @@ For the launch command and recovery steps, see
 The detailed qualification record distinguishes automated captures, operator
 display checks and work that remains unqualified.
 
+The [single-chip acceptance checklist](acceptance.md) defines the reproducible
+software baseline, IOC lifecycle cases, evidence to retain and deferred gates.
+The [coarse timestamp checks](raw-timestamps-20261125.md) document the offline
+counter-wrap correction and distinguish it from unresolved fine timing.
+
 ## Captured detector contract
 
 The local Serval detector snapshot reports:

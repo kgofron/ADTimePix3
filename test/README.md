@@ -115,12 +115,39 @@ python3 test/compare_tpx4_raw.py capture/raw_000000.tpx4 capture/tcp.bin > compa
 ```
 
 This standard-library diagnostic compares full pixel-word multisets and
-unwrapped coarse ToA within matching completed shutter intervals. It retains
+unwrapped coarse ToA within matching completed shutter intervals. It requires
+a unique 16-bit counter epoch within each packet's MIN/MAX coarse bounds,
+rejecting ambiguous or out-of-bounds timestamps rather than selecting the
+nearest reference. It retains
 event counters in memory and is intended for small qualification captures.
 Exit codes are 0 for equal selected events, 1 for differences, and 2 for invalid
 or unsupported input. It does not qualify fine timing, throughput or hardware
 completeness. See `documentation/timepix4/raw-file-tcp-20261022.md` for the two
 saved-pair results.
+
+Run the synthetic timestamp and comparison regression tests with:
+
+```sh
+python3 test/test_compare_tpx4_raw.py
+```
+
+These cover half-range ties, counter wraps, duplicate and zero pixel words,
+ambiguous envelopes and CLI rejection. They do not qualify fine timestamps;
+see `documentation/timepix4/raw-timestamps-20261125.md`. The broader IOC and
+emulator acceptance sequence is in `documentation/timepix4/acceptance.md`.
+
+Save that offline baseline's logs, source hashes and machine-readable results
+with one command (use a new output directory):
+
+```sh
+python3 test/run_tpx4_acceptance.py --output-dir /path/to/persistent/baseline-run-id
+```
+
+The runner checks the protocol TAP result as well as the command exit status,
+records failed/missing/timed-out checks, and keeps live acceptance and fine
+timing marked as open. It uses isolated loopback peers, with no writes to
+the operator's detector or IOC. Its own failure-reporting checks run with
+`python3 test/test_run_tpx4_acceptance.py`.
 
 For an explicit stop during a 100-ms frame, compare the full frames with:
 

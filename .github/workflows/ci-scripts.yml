@@ -113,6 +113,8 @@ jobs:
           python3 test/validate_bob_prefix_macros.py
           python3 test/test_image_intensity.py
           python3 test/test_image_geometry.py
+          python3 test/test_compare_tpx4_raw.py
+          python3 test/test_run_tpx4_acceptance.py
           reuse lint
           git diff --check
 

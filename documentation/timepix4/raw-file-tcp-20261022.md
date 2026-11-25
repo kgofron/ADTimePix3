@@ -63,6 +63,11 @@ to Serval or writes the source captures. It retains event counters in memory
 and is intended for small qualification captures, not sustained-rate replay.
 Unsupported status types, including timestamp resets, are rejected.
 
+The 2026-11-25 comparator update selects a unique coarse epoch from packet
+MIN/MAX bounds instead of a nearest-status-reference guess. See the
+[boundary checks](raw-timestamps-20261125.md). Results in this October report
+remain historical; they have not been rerun with the updated algorithm.
+
 The two commands on the saved pairs both returned **0**. Local JSON reports:
 
 - `/tmp/tpx4-file-tcp-both.json`

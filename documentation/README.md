@@ -17,6 +17,8 @@ Merged in **R1-7-0** (August 2026). See **[medipix3/](medipix3/)** and [NAMING.m
 |----------|-------------|
 | [timepix4/README.md](timepix4/README.md) | Captured single-chip contract and qualification boundary |
 | [timepix4/integration.md](timepix4/integration.md) | Conservative IOC/Phoebus profile and evidence workflow |
+| [timepix4/acceptance.md](timepix4/acceptance.md) | Single-chip acceptance cases, evidence status and remaining gates |
+| [timepix4/raw-timestamps-20261125.md](timepix4/raw-timestamps-20261125.md) | Coarse timestamp boundary regression and fine-timing follow-up |
 
 ## Shared driver documentation
 

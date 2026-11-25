@@ -82,32 +82,36 @@ def read_capture(path):
                 pid_gaps += 1
             last_pid[stream] = pid
             # Bounds are in 1.5625-ns units; pixel coarse ToA is in 25-ns units.
-            reference = minimum >> 4
+            # Require a unique counter epoch inside the packet envelope. A
+            # nearest-reference guess can choose the wrong half-range or hide
+            # ambiguity when the envelope spans multiple 16-bit wraps.
+            lower, upper = minimum >> 4, maximum >> 4
             for index, word in enumerate(words):
                 code = eoc(word)
                 if code < 224:
                     low_toa = (word >> 30) & 65535
-                    delta = (low_toa - reference + 32768) % 65536 - 32768
-                    coarse = reference + delta
-                    if not minimum >> 4 <= coarse <= maximum >> 4:
-                        raise ValueError(f"{path.name}: ambiguous/out-of-bounds ToA at {offset}, word {index}")
+                    coarse = lower + (low_toa - lower) % 65536
+                    if coarse > upper:
+                        raise ValueError(f"{path.name}: out-of-bounds ToA at {offset}, word {index}")
+                    if coarse + 65536 <= upper:
+                        raise ValueError(f"{path.name}: ambiguous ToA at {offset}, word {index}")
                     events[(stream, coarse, word)] += 1
                 elif code in STATUS_NAMES:
                     if word & (127 << 48):
                         raise ValueError(f"{path.name}: invalid status timestamp at {offset}")
-                    reference = word & MASK48
+                    status_time = word & MASK48
                     controls[STATUS_NAMES[code]] += 1
                     if code == 225:
                         if stream in opened:
                             raise ValueError(f"{path.name}: repeated shutter rise for stream {stream}")
-                        opened[stream] = reference
+                        opened[stream] = status_time
                     elif code == 226:
                         start = opened.pop(stream, None)
-                        if start is None or reference <= start:
+                        if start is None or status_time <= start:
                             raise ValueError(f"{path.name}: unpaired/nonpositive shutter interval for stream {stream}")
                         if intervals[stream] and start < intervals[stream][-1][1]:
                             raise ValueError(f"{path.name}: overlapping shutter intervals for stream {stream}")
-                        intervals[stream].append((start, reference))
+                        intervals[stream].append((start, status_time))
                 elif code in METADATA_NAMES:
                     if index not in (0, len(words) - 3, len(words) - 2, len(words) - 1):
                         raise ValueError(f"{path.name}: unexpected embedded metadata at {offset}")
@@ -202,6 +206,7 @@ def compare(left, right, frame_period=None):
             "right_excluded_final_partial_intervals_25ns_per_stream": right_partial,
         },
         "identity": "stream, unwrapped binary coarse ToA, full 64-bit pixel word; multiplicity preserved",
+        "coarse_timestamp_policy": "unique 16-bit binary ToA candidate within packet MIN/MAX coarse bounds; ambiguity rejected",
         "intervals_25ns_per_stream": left_intervals,
         "original_left_intervals_25ns_per_stream": left.intervals,
         "original_right_intervals_25ns_per_stream": right.intervals,
