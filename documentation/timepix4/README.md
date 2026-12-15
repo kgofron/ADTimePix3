@@ -3,8 +3,11 @@
 Timepix4 support is being introduced as a separate ADServal detector family,
 not as a TPX3 configuration variant. The tested setup is one TPX4 emulator
 4.3.0 chip, tested with Serval 4.1.6-EXPERIMENTAL (build 1760) and
-4.3.0-EXPERIMENTAL (build 1966). The initial emulator setup disabled TDC
-generation (`-Dtdc=0`); histogram timing remains unqualified.
+4.3.0-EXPERIMENTAL (build 1966). The initial emulator command included
+`-Dtdc=0`, but this does not establish TPX4 TDC state: the installed 4.3.0
+TPX4 generator uses the detector's TDC column mapping and `tdcPeriod`.
+See the [TDC and histogram findings](tdc-histogram-20261125.md).
+Histogram timing remains unqualified.
 
 ## Findings, 2026-10-21
 
@@ -79,5 +82,8 @@ destination, then reject measurement start with
 `Histopars can only be defined for TPX.` Histogram output remains blocked in
 the driver and screen until a working Serval path is qualified. This was a
 startup rejection test, not completed histogram acquisition validation.
+Inspection of the installed 4.3.0 server confirms that this histogram path
+requires `Tpx3PipelineBuilder`; changing TPX4 TDC columns cannot satisfy that
+check. TPX4 TDC configuration and this histogram limitation are separate.
 
 See [integration.md](integration.md) for startup and evidence collection.

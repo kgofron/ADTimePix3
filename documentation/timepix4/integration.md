@@ -31,8 +31,11 @@ Replace the JAR path with the installed emulator. The `-DcmdPort=50001` option
 is a JVM property and belongs **before** `-jar`. Setting the numeric field in
 the control screen without enabling its override does not establish that the
 option is present; inspect the generated command and restart the emulator to
-apply it. The example preserves the reported hit-rate and disabled TDC
-settings; it does not qualify a ToF reference source.
+apply it. The example preserves the reported command, including `-Dtdc=0`.
+That property does not establish TPX4 TDC state; the installed 4.3.0 TPX4
+generator uses the detector TDC mapping and `tdcPeriod`. See the
+[TDC findings](tdc-histogram-20261125.md). A ToF reference source remains
+unqualified.
 
 This is an operator-confirmed workaround for the reported 4.3/4.3 setup,
 not a demonstrated requirement for every version combination. Earlier logs
@@ -384,10 +387,13 @@ also excludes the legacy TPX3 histogram receiver.
 
 The tested pair was TPX4 emulator **4.3.0** and Serval
 **4.1.6-EXPERIMENTAL, build 1760**. The emulator was launched with
-`-DhitRate=1 -Dtdc=0`; simulated TDC generation was disabled. These results do
-not establish the behavior of Serval 4.3. Disabled TDC generation also means
-that a meaningful ToF test would need a qualified reference source; it does
-not explain away the destination validation errors or startup exception below.
+`-DhitRate=1 -Dtdc=0`. Earlier notes incorrectly interpreted that property as
+disabling TPX4 TDC generation. The installed 4.3.0 TPX4 generator instead uses
+the detector TDC column mapping and `tdcPeriod`; this launch command alone
+does not establish the historical TDC state. These results do not establish
+the behavior of Serval 4.3. A meaningful ToF test would need a qualified
+reference source, independently of the destination validation errors or
+startup exception below.
 
 The running OpenAPI schema advertises `Preview.HistogramChannels[]`, mode
 `tof`, preferred format `histogram`, and TPX4 `/detector/tdc` controls. It
@@ -516,6 +522,11 @@ A separate three-trigger TPX4 histogram test against Serval 4.3 again accepted
 TCP `jsonhisto` / `tof` but rejected measurement start with HTTP 500,
 `Histopars can only be defined for TPX.` The captured 4.3 OpenAPI schema still
 labels `MeasurementTOFConfig` as TPX3. Histogram output remains blocked.
+Read-only inspection on 2026-11-25 traced that exception to an explicit
+`Tpx3PipelineBuilder` type check in the installed server's
+`DataMeasurement.createChannels` method. TPX4 TDC configuration cannot satisfy
+that check. See the [TDC and histogram findings](tdc-histogram-20261125.md)
+for the distinct emulator and detector settings.
 Each live probe restored the detector configuration and original Preview
 destination and verified their GET readbacks. Image capture after the failed
 histogram attempt succeeded; its final check also verified unchanged

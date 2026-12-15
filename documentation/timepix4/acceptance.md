@@ -5,8 +5,11 @@ ADServal single-chip path. A checked item applies only to its stated evidence
 and scope; it does not qualify a different server, hardware, rate or layout.
 
 The baseline is TPX4 emulator 4.3.0, Serval 4.3.0-EXPERIMENTAL build 1966,
-one 448×512 chip in the captured `UP` layout, and initially disabled TDC
-generation. Record the actual command port; 50051 worked in the operator's
+one 448×512 chip in the captured `UP` layout. Save the actual `/detector/tdc`
+mapping: `-Dtdc=0` does not establish TPX4 TDC state. All four channel lists
+were empty in a read-only check on 2026-11-25; see the
+[TDC findings](tdc-histogram-20261125.md).
+Record the actual command port; 50051 worked in the operator's
 2026-11-25 startup, while 50001 was an earlier connection workaround.
 
 ## Current evidence
@@ -16,6 +19,8 @@ generation. Record the actual command port; 50051 worked in the operator's
 | Family and geometry | Automated protocol fixtures cover TPX4 detection and rectangular geometry. Live discovery readbacks must be saved for each qualification run. |
 | Preview, Image and files | October operator checks confirmed Preview, latest Image, Last-N/accumulated views and Image/Preview/Raw file writing. These are bounded functional observations. |
 | Cursor profiles | Operator confirmed both image-adjacent profiles on 2026-11-25 after processing `Stats1:StatsProfInit_`. Startup initialization was fixed in `c8bb4db`; a fresh-start check is still open. |
+| Image count reconciliation | Operator screenshot on 2026-11-25 shows a retained 448×512 latest Image, 16 server images complete, 16 received Image messages and 16 accumulated frames. Server frame ID is 15; rolling occupancy and effective capacity are both 10. Detector is idle. This is one displayed-run observation, not independent event-loss accounting. |
+| Sum view display | Operator reported meaningful images in both Last-N and accumulated-sum views on 2026-11-25. Functional display is confirmed; exact sum values and Clear/reset behavior remain open. |
 | Raw file/TCP | Historical API tests matched 10.9 million events per output in 74 completed frames across 15 acquisitions. Interrupted frames were retained only in the file. This was not an IOC lifecycle or throughput test. |
 | Coarse timestamp boundaries | Synthetic saved-stream tests exercise counter wraps, ambiguity and duplicate/zero words. See [timestamp work](raw-timestamps-20261125.md). |
 | Fine timestamps | Open: the five previously reported vendor-helper boundary/sentinel cases need saved source data and independent expected timestamps. |
@@ -109,12 +114,18 @@ case's requested settings, start/stop times, observations and restored state.
 - [ ] Check the asymmetric image pattern and cursor positions against the
   top-left origin, X increasing right and Y increasing down. Confirm profile
   lengths of 448 and 512 for this orientation.
-- [ ] Keep detector frame completion, received Image frames and NDArray
-  callback counters separate. Explain any discrepancy; a displayed image
-  alone does not validate an acquisition counter.
-- [ ] Enable and apply Image 0 while idle. With integration size 1, verify
-  latest frame, Last-N sum, accumulated sum, clear/reset, and retained data
-  after Stop. Use `ImgFramesReceived_RBV` for Image delivery accounting.
+- [x] Record the operator's observed Image count reconciliation: server,
+  received and accumulated counts are all 16, with a retained latest frame
+  and rolling occupancy/capacity both 10 (2026-11-25 screenshot).
+- [ ] Repeat counter reconciliation during the controlled acceptance sequence,
+  including NDArray callbacks. Keep detector frame completion, received Image
+  frames and callback counters separate and explain any discrepancy.
+- [x] Operator functional display check: latest Image is visible in the
+  supplied screenshot; Last-N and accumulated-sum views both produce
+  meaningful images (2026-11-25 operator report).
+- [ ] In a controlled Image 0 run with integration size 1, verify exact sum
+  values, Clear/reset behavior and retention after Stop for each view.
+  Use `ImgFramesReceived_RBV` for Image delivery accounting.
 - [ ] Confirm Preview and Image dimensions/counters do not overwrite one
   another. Record actual wire header, byte order and payload size.
 - [ ] Exercise Image, Preview and Raw file destinations separately and
@@ -191,7 +202,18 @@ remain separate work packages with their own owners and acceptance gates.
   one Jython-specific skip. BOB XML/macro checks and REUSE lint passed.
 - Operator evidence: both cursor profiles appeared after Stats1 initialization.
   This does not close the fresh-start test or the full IOC lifecycle sequence.
-- Live cases A1–A5 have not been executed as a new acceptance campaign.
+- Further operator screenshot: latest Image view displays a 448×512 ToT
+  raster, destination applied and processing enabled. Server completion,
+  received messages and accumulated frames all read 16; server Image frame
+  ID is 15. Requested N, effective capacity and rolling occupancy are all 10,
+  with retention/numeric statuses OK. The display shows Idle and 0 Hz.
+  This records the visible counters and retained frame; it does not verify
+  sum pixel values, Clear/reset, NDArray callbacks or wire-level completeness.
+- Operator then tested Last-N and accumulated-sum views and reported that
+  both provide meaningful images. This confirms functional display in all
+  three Image views; arithmetic validation and Clear/reset remain open.
+- The A1–A5 acceptance campaign remains incomplete; the operator observations
+  above cover only their stated checks.
 - Historical raw source files under the documented October `/tmp` paths were
   unavailable. Their reports and hashes remain historical evidence, not a
   rerun of those captures with the updated comparator.
