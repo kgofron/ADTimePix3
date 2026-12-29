@@ -8,13 +8,16 @@
 < $(ADCORE)/iocBoot/commonPlugins.cmd
 < profiles/tpx3/autosave.cmd
 
-# Phoebus row/column profile axes (NDStatsProfiles Cal:*.AVAL).
-# Requires synApps calc; StatsProfInit_ in profiles/tpx3/init/hw.cmd.
-< $(ADCORE)/iocBoot/stats_profiles.cmd
-
 set_requestfile_path("$(ADTIMEPIX)/tpx3App/Db")
 
 iocInit()
+
+# Native NDStats profiles and axes (ADCore PR #616), after autosave restore.
+# Keep plugin setup independent of detector hardware initialization.
+dbpf("$(PREFIX)Stats1:ComputeStatistics", "1")
+dbpf("$(PREFIX)Stats1:ComputeCentroid", "1")
+dbpf("$(PREFIX)Stats1:ComputeProfiles", "1")
+dbpf("$(PREFIX)Stats1:EnableCallbacks", "1")
 
 # Detector init: profiles/tpx3/init/detector.cmd (paths + hw + RefreshConnection).
 < profiles/tpx3/init/detector.cmd

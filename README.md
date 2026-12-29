@@ -238,6 +238,16 @@ Adjust chip thresholds
 areaDetector 
 ------------
 
+The TPX3 profile requires ADCore with PR #616 for native NDStats profile axes.
+After `iocInit()` and autosave restoration, `profiles/tpx3/st.cmd` enables Stats1
+callbacks, statistics, centroid and profiles directly. It does not load
+`stats_profiles.cmd` or process `StatsProfInit_`. For Phoebus image-adjacent cursor
+profiles, use `color_camera_pva_pr616.bob`: horizontal position comes from
+`Stats1:ProfileAxisX_RBV`, and vertical position from `Stats1:ProfileAxisY_RBV`,
+paired with `ProfileCursorX_RBV` and `ProfileCursorY_RBV`. Native axes use
+zero-based pixel indices multiplied by `ProfileScaleX` / `ProfileScaleY`; leave
+both scales at 1 for pixel coordinates. MPX3 and TPX4 retain their existing setup.
+
 Uncomment following lines in ADCore/iocBoot
 
 * ADCore/iocBoot/commonPlugins.cmd
