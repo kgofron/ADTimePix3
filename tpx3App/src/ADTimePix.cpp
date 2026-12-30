@@ -2203,6 +2203,10 @@ void ADTimePix::applyFamilyDefaults(DetectorFamily family) {
 void ADTimePix::shutdownPortDriver() {
     FLOW("ADTimePix shutdownPortDriver");
 
+    // Idempotent regardless of the ADCore version: calls must be serialized, and
+    // only the first one chains to the (possibly non-repeat-safe) base shutdown.
+    if (shutdownStarted_.exchange(true)) return;
+
     // Stop callback thread first so it cannot touch driver state during teardown
     (void)stopAcquisition(false, "Driver shutdown");
     // Even a non-owning stop must join the monitor through its final parameter

@@ -20,6 +20,7 @@
 #include <chrono>
 #include <future>
 #include <thread>
+#include <type_traits>
 
 // Test-only access to install a controlled joinable monitor. The monitor uses
 // the real fault-stop code; gates model time spent before a fault or after
@@ -77,6 +78,14 @@ public:
 
 size_t dims1[1] = {64};
 
+/* The pool shutdown API is new in ADCore PR #619. Older ADCore bases do not
+ * stop allocations, release cached arrays, keep the pool alive for retained
+ * arrays, or tolerate a repeated base shutdown, so those checks are skipped. */
+template <class T, class = void> struct HasPoolStop : std::false_type {};
+template <class T>
+struct HasPoolStop<T, std::void_t<decltype(&T::stopAllocations)> > : std::true_type {};
+constexpr bool kBaseHasPr619 = HasPoolStop<NDArrayPool>::value;
+
 /* pArrays is protected; the pointer-to-member of a derived class reaches it. */
 struct Open : ADDriver {
     Open() : ADDriver("x", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0) {}
@@ -86,7 +95,7 @@ struct Open : ADDriver {
     }
 };
 
-void checkContract(const char *label, ADDriver *drv, void (*doShutdown)(ADDriver *))
+void checkContract(const char *label, ADDriver *drv, void (*doShutdown)(ADDriver *), bool repeatSafe)
 {
     testDiag("--- %s ---", label);
     NDArray *retained = drv->pNDArrayPool->alloc(1, dims1, NDUInt8, 0, NULL);
@@ -97,17 +106,41 @@ void checkContract(const char *label, ADDriver *drv, void (*doShutdown)(ADDriver
     doShutdown(drv);
 
     NDArray *late = drv->pNDArrayPool->alloc(1, dims1, NDUInt8, 0, NULL);
-    testOk(late == NULL, "%s: pool rejects allocations after shutdown", label);
+    if (kBaseHasPr619) {
+        testOk(late == NULL, "%s: pool rejects allocations after shutdown", label);
+        testOk(Open::cached(drv, 0) == NULL, "%s: cached pArrays[0] released by shutdown", label);
+    } else {
+        testSkip(2, "ADCore without PR #619: no pool shutdown contract");
+    }
     if (late) late->release();
-    testOk(Open::cached(drv, 0) == NULL, "%s: cached pArrays[0] released by shutdown", label);
 
-    doShutdown(drv); /* idempotent */
-    testPass("%s: second shutdown returned", label);
+    if (repeatSafe) {
+        doShutdown(drv); /* idempotent */
+        testPass("%s: second shutdown returned", label);
+    } else {
+        testSkip(1, "ADCore base shutdown is not repeat-safe before PR #619");
+    }
+
+    if (!kBaseHasPr619) {
+        // Older bases cannot support a release after driver deletion. Return
+        // the test's arrays and drain their free-list storage while the pool
+        // still exists, rather than leaking the allocations behind skipped checks.
+        if (retained) retained->release();
+        if (Open::cached(drv, 0)) {
+            Open::cached(drv, 0)->release();
+            Open::cached(drv, 0) = NULL;
+        }
+        drv->pNDArrayPool->emptyFreeList();
+    }
 
     delete drv;
     testPass("%s: delete after shutdown returned", label);
     /* Pool must outlive the driver while an outside owner holds an array. */
-    testOk(retained->release() == ND_SUCCESS, "%s: late release of retained array", label);
+    if (kBaseHasPr619) {
+        testOk(retained->release() == ND_SUCCESS, "%s: late release of retained array", label);
+    } else {
+        testSkip(1, "older ADCore deletes the pool with the driver");
+    }
 }
 
 void checkMonitorJoin(const char* port, bool faultFirst, bool directDelete)
@@ -159,9 +192,9 @@ void shutdownVirtual(ADDriver *d) { d->shutdownPortDriver(); }
 MAIN(adtimepixShutdownTest)
 {
     testPlan(22);
-    checkContract("control (ADDriver subclass)", new ControlDriver("shutCtl"), shutdownVirtual);
+    checkContract("control (ADDriver subclass)", new ControlDriver("shutCtl"), shutdownVirtual, kBaseHasPr619);
     checkContract("ADTimePix", new ADTimePix("shutTpx", "", 0, 0, 0, 0, ASYN_DESTRUCTIBLE,
-                                             "/", "127.0.0.1"), shutdownVirtual);
+                                             "/", "127.0.0.1"), shutdownVirtual, true);
     checkMonitorJoin("raceFaultShutdown", true, false);
     checkMonitorJoin("raceFaultDelete", true, true);
     checkMonitorJoin("raceStopShutdown", false, false);

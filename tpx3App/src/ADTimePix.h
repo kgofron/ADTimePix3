@@ -870,6 +870,11 @@ class ADTimePix : public ADDriver{
     private:
         friend class ADTimePixShutdownTestPeer;
 
+        // Set by the first shutdownPortDriver() call. The ADCore base shutdown is
+        // not repeat-safe before ADCore PR #619 (a second call waits forever for a
+        // thread that already exited), so this driver chains to it exactly once.
+        std::atomic<bool> shutdownStarted_{false};
+
         // Some data variables
         epicsEventId startEventId;
         epicsEventId endEventId;
