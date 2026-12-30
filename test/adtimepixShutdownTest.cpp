@@ -16,6 +16,55 @@
 #include <asynPortDriver.h>
 #include <ADDriver.h>
 #include "ADTimePix.h"
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+
+// Test-only access to install a controlled joinable monitor. The monitor uses
+// the real fault-stop code; gates model time spent before a fault or after
+// cleanup while the callback still owns its stack and may publish state.
+class ADTimePixShutdownTestPeer {
+public:
+    struct Monitor {
+        ADTimePix* driver;
+        bool faultFirst;
+        std::promise<void> installed;
+        std::promise<void> paused;
+        std::promise<void> release;
+        std::atomic<bool> finished{false};
+        epicsThreadId handle = nullptr;
+    };
+
+    static void run(void* raw) {
+        Monitor& monitor = *static_cast<Monitor*>(raw);
+        monitor.installed.get_future().wait();
+        if (monitor.faultFirst)
+            (void)monitor.driver->stopAcquisition(true, "Injected monitor fault");
+        monitor.paused.set_value();
+        monitor.release.get_future().wait();
+        if (!monitor.faultFirst)
+            (void)monitor.driver->stopAcquisition(true, "Injected concurrent fault");
+        // This flag models the callback's last action after stopAcquisition.
+        monitor.finished.store(true);
+    }
+
+    static bool start(Monitor& monitor) {
+        auto& driver = *monitor.driver;
+        if (!driver.acquisitionCoordinator_.beginStart() ||
+            !driver.acquisitionCoordinator_.noteResource(
+                ADTimePix3Acquisition::Resource::MonitorThread)) return false;
+        epicsThreadOpts options = EPICS_THREAD_OPTS_INIT;
+        options.joinable = 1;
+        std::lock_guard<std::mutex> guard(driver.callbackJoinMutex_);
+        driver.callbackThreadId.store(epicsThreadCreateOpt(
+            "shutdownTestMonitor", run, &monitor, &options));
+        monitor.handle = driver.callbackThreadId.load();
+        if (!monitor.handle) return false;
+        monitor.installed.set_value();
+        return true;
+    }
+};
 
 namespace {
 
@@ -32,7 +81,7 @@ size_t dims1[1] = {64};
 struct Open : ADDriver {
     Open() : ADDriver("x", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0) {}
     static NDArray *&cached(ADDriver *d, int i) {
-        NDArray **(asynNDArrayDriver::*pm) = &Open::pArrays;
+        NDArray **asynNDArrayDriver::*pm = &Open::pArrays;
         return (d->*pm)[i];
     }
 };
@@ -61,15 +110,61 @@ void checkContract(const char *label, ADDriver *drv, void (*doShutdown)(ADDriver
     testOk(retained->release() == ND_SUCCESS, "%s: late release of retained array", label);
 }
 
+void checkMonitorJoin(const char* port, bool faultFirst, bool directDelete)
+{
+    using namespace std::chrono_literals;
+    ADTimePix* driver = new ADTimePix(port, "", 0, 0, 0, 0,
+                                     ASYN_DESTRUCTIBLE, "/", "127.0.0.1");
+    ADTimePixShutdownTestPeer::Monitor monitor{driver, faultFirst};
+    auto paused = monitor.paused.get_future();
+    if (!ADTimePixShutdownTestPeer::start(monitor) ||
+        paused.wait_for(2s) != std::future_status::ready)
+        testAbort("controlled monitor did not reach its gate");
+
+    std::promise<void> teardownEntered;
+    auto entered = teardownEntered.get_future();
+    std::promise<void> teardownReturned;
+    auto returned = teardownReturned.get_future();
+    std::atomic<bool> joinedBeforeReturn{false};
+    std::thread teardown([&]() {
+        teardownEntered.set_value();
+        if (directDelete) delete driver;
+        else driver->shutdownPortDriver();
+        joinedBeforeReturn.store(monitor.finished.load());
+        teardownReturned.set_value();
+    });
+    entered.wait();
+    testOk(returned.wait_for(100ms) == std::future_status::timeout,
+           "%s: %s waits for monitor %s fault cleanup", port,
+           directDelete ? "direct delete" : "shutdown",
+           faultFirst ? "after" : "before");
+    monitor.release.set_value();
+    if (returned.wait_for(5s) != std::future_status::ready)
+        testAbort("teardown did not finish after monitor release");
+    teardown.join();
+    testOk(joinedBeforeReturn.load(),
+           "%s: teardown returned only after the monitor's final action", port);
+    // Reap the test thread even when testing a broken driver that skipped it.
+    if (!joinedBeforeReturn.load()) epicsThreadMustJoin(monitor.handle);
+    if (!directDelete) {
+        driver->shutdownPortDriver();
+        delete driver;
+    }
+}
+
 void shutdownVirtual(ADDriver *d) { d->shutdownPortDriver(); }
 
 } // namespace
 
 MAIN(adtimepixShutdownTest)
 {
-    testPlan(14);
+    testPlan(22);
     checkContract("control (ADDriver subclass)", new ControlDriver("shutCtl"), shutdownVirtual);
     checkContract("ADTimePix", new ADTimePix("shutTpx", "", 0, 0, 0, 0, ASYN_DESTRUCTIBLE,
                                              "/", "127.0.0.1"), shutdownVirtual);
+    checkMonitorJoin("raceFaultShutdown", true, false);
+    checkMonitorJoin("raceFaultDelete", true, true);
+    checkMonitorJoin("raceStopShutdown", false, false);
+    checkMonitorJoin("raceStopDelete", false, true);
     return testDone();
 }

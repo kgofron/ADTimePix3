@@ -228,3 +228,11 @@ the delete are safe, and that an array retained by an outside owner can still be
 released after the driver is gone. A control `ADDriver` subclass that chains to
 the base runs the same checks to validate them. It links the installed
 `libADTimePix` and an ADCore that contains areaDetector/ADCore PR #619.
+
+The lifecycle test also installs controlled joinable monitor threads through a
+private test peer. It exercises shutdown and direct deletion both before a
+monitor requests a fault stop and after fault cleanup has changed phase, while
+the monitor is deliberately held before thread exit. Teardown must wait for the
+monitor's final action. These gates require no network or detector; they test
+thread lifetime and the real `stopAcquisition()` path, without simulating an
+HTTP failure or validating remote Serval behavior.

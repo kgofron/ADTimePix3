@@ -323,6 +323,8 @@ asynStatus ADTimePix::acquireStart(){
         publishAcquisitionPhase(state.phase, message);
         return asynError;
     }
+    // Reap a monitor that stopped itself before starting another generation.
+    joinMonitorThread();
     publishAcquisitionPhase(Phase::Starting, "Starting acquisition...");
 
     const auto failStart = [this](const std::string& message) {
@@ -530,8 +532,11 @@ asynStatus ADTimePix::acquireStart(){
         }
     }
 
-    callbackThreadId =
-        epicsThreadCreateOpt("timePixCallback", timePixCallbackC, this, &opts);
+    {
+        std::lock_guard<std::mutex> guard(callbackJoinMutex_);
+        callbackThreadId.store(
+            epicsThreadCreateOpt("timePixCallback", timePixCallbackC, this, &opts));
+    }
     if (callbackThreadId == nullptr) {
         return failStart("Failed to create measurement monitor thread");
     }

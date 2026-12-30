@@ -153,6 +153,20 @@ void ADTimePix::resetAcquisitionRuntimeState()
     }
 }
 
+void ADTimePix::joinMonitorThread()
+{
+    // A cleanup owner may join while the monitor itself requests a stop.
+    // Check self before taking the join mutex to avoid that deadlock. Keep the
+    // handle published until the join completes so the monitor can identify itself.
+    if (callbackThreadId.load() == epicsThreadGetIdSelf()) return;
+    std::lock_guard<std::mutex> guard(callbackJoinMutex_);
+    const epicsThreadId monitor = callbackThreadId.load();
+    if (monitor != nullptr) {
+        epicsThreadMustJoin(monitor);
+        callbackThreadId.store(nullptr);
+    }
+}
+
 asynStatus ADTimePix::stopAcquisition(
     bool fault, const std::string& reason)
 {
@@ -184,14 +198,7 @@ asynStatus ADTimePix::stopAcquisition(
         Phase::Stopping,
         fault ? "Rolling back acquisition..." : "Stopping acquisition...");
 
-    const epicsThreadId self = epicsThreadGetIdSelf();
-    if (callbackThreadId != nullptr && callbackThreadId != self) {
-        const epicsThreadId monitor = callbackThreadId;
-        callbackThreadId = nullptr;
-        epicsThreadMustJoin(monitor);
-    } else if (callbackThreadId == self) {
-        callbackThreadId = nullptr;
-    }
+    joinMonitorThread();
 
     const bool hadRemote = claim.snapshot.has(Resource::RemoteMeasurement);
     bool stopRequestSucceeded = !hadRemote;

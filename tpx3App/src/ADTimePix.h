@@ -36,6 +36,8 @@
 #include <errno.h>
 #include <cstring>
 #include <memory>
+#include <atomic>
+#include <mutex>
 #include <vector>
 #include <deque>
 #include "acquisition_coordinator.h"
@@ -866,6 +868,7 @@ class ADTimePix : public ADDriver{
         #define ADTIMEPIX_LAST_PARAM ADTimePixMaskedPelsExportStatus  // Last parameter in the list
 
     private:
+        friend class ADTimePixShutdownTestPeer;
 
         // Some data variables
         epicsEventId startEventId;
@@ -887,8 +890,10 @@ class ADTimePix : public ADDriver{
 
         ADTimePix3Acquisition::Coordinator acquisitionCoordinator_;
 
-        /** Set in acquireStart(); must be NULL otherwise (destructor / shutdown join guard). */
-        epicsThreadId callbackThreadId = nullptr;
+        /** Retained after self-stop until an external caller joins the monitor. */
+        std::atomic<epicsThreadId> callbackThreadId{nullptr};
+        std::mutex callbackJoinMutex_;
+        void joinMonitorThread();
         /** Serializes stream thread-handle creation and joining; workers never take it. */
         epicsMutexId streamLifecycleMutex_ = nullptr;
         

@@ -2205,6 +2205,9 @@ void ADTimePix::shutdownPortDriver() {
 
     // Stop callback thread first so it cannot touch driver state during teardown
     (void)stopAcquisition(false, "Driver shutdown");
+    // Even a non-owning stop must join the monitor through its final parameter
+    // publication and return, before the NDArray base begins teardown.
+    joinMonitorThread();
 
     // Stop connection poll thread
     connectionPollEnable_ = 0;
@@ -2228,6 +2231,7 @@ ADTimePix::~ADTimePix(){
 
     // Stop callback thread first so it cannot touch driver state during teardown (idempotent if shutdownPortDriver already ran)
     (void)stopAcquisition(false, "Driver shutdown");
+    joinMonitorThread();
 
     // Stop connection poll thread so it cannot run during teardown (avoids SIGSEGV)
     connectionPollEnable_ = 0;
