@@ -1,0 +1,75 @@
+/* Lifecycle test: ADTimePix vs. the ADCore NDArray shutdown contract
+ * (areaDetector/ADCore PR #619). Hardware-free: the driver is created with
+ * an empty server URL, so no Serval or detector connection is attempted.
+ *
+ * Contract points checked after the driver's shutdownPortDriver():
+ *   - the base asynNDArrayDriver::shutdownPortDriver() ran (allocations
+ *     stopped, cached pArrays[] released);
+ *   - an NDArray retained by an outside owner (e.g. PVA) can be released after
+ *     the driver is deleted;
+ *   - shutdown and destruction are idempotent.
+ * A control driver that does call the base shutdown validates the checks. */
+#include <epicsUnitTest.h>
+#include <testMain.h>
+#include <epicsThread.h>
+#include <epicsExit.h>
+#include <asynPortDriver.h>
+#include <ADDriver.h>
+#include "ADTimePix.h"
+
+namespace {
+
+class ControlDriver : public ADDriver {
+public:
+    explicit ControlDriver(const char *port)
+        : ADDriver(port, 2, 0, 0, 0, 0, 0, ASYN_DESTRUCTIBLE | ASYN_CANBLOCK, 1, 0, 0) {}
+    virtual void shutdownPortDriver() { ADDriver::shutdownPortDriver(); }
+};
+
+size_t dims1[1] = {64};
+
+/* pArrays is protected; the pointer-to-member of a derived class reaches it. */
+struct Open : ADDriver {
+    Open() : ADDriver("x", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0) {}
+    static NDArray *&cached(ADDriver *d, int i) {
+        NDArray **(asynNDArrayDriver::*pm) = &Open::pArrays;
+        return (d->*pm)[i];
+    }
+};
+
+void checkContract(const char *label, ADDriver *drv, void (*doShutdown)(ADDriver *))
+{
+    testDiag("--- %s ---", label);
+    NDArray *retained = drv->pNDArrayPool->alloc(1, dims1, NDUInt8, 0, NULL);
+    testOk(retained != NULL, "%s: alloc before shutdown", label);
+    Open::cached(drv, 0) = drv->pNDArrayPool->alloc(1, dims1, NDUInt8, 0, NULL);
+    testOk(Open::cached(drv, 0) != NULL, "%s: cached pArrays[0] allocated", label);
+
+    doShutdown(drv);
+
+    NDArray *late = drv->pNDArrayPool->alloc(1, dims1, NDUInt8, 0, NULL);
+    testOk(late == NULL, "%s: pool rejects allocations after shutdown", label);
+    if (late) late->release();
+    testOk(Open::cached(drv, 0) == NULL, "%s: cached pArrays[0] released by shutdown", label);
+
+    doShutdown(drv); /* idempotent */
+    testPass("%s: second shutdown returned", label);
+
+    delete drv;
+    testPass("%s: delete after shutdown returned", label);
+    /* Pool must outlive the driver while an outside owner holds an array. */
+    testOk(retained->release() == ND_SUCCESS, "%s: late release of retained array", label);
+}
+
+void shutdownVirtual(ADDriver *d) { d->shutdownPortDriver(); }
+
+} // namespace
+
+MAIN(adtimepixShutdownTest)
+{
+    testPlan(14);
+    checkContract("control (ADDriver subclass)", new ControlDriver("shutCtl"), shutdownVirtual);
+    checkContract("ADTimePix", new ADTimePix("shutTpx", "", 0, 0, 0, 0, ASYN_DESTRUCTIBLE,
+                                             "/", "127.0.0.1"), shutdownVirtual);
+    return testDone();
+}

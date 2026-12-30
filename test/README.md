@@ -216,3 +216,15 @@ writes and the Serval HTTP endpoint refer to the intended system.
 configuration examples. ASI permits their redistribution as example/test
 configuration. They are detector-specific reference data, not a default
 calibration; see the fixture README and license metadata.
+
+## ADCore shutdown-contract lifecycle test
+
+`adtimepixShutdownTest` (built by `make -C test`, run by `make -C test
+runtests`) constructs a destructible `ADTimePix` with an empty server URL, so
+it needs neither Serval nor a detector. After the driver's
+`shutdownPortDriver()` it checks that the NDArray base shutdown ran (pool
+allocations rejected, cached `pArrays[]` released), that a second shutdown and
+the delete are safe, and that an array retained by an outside owner can still be
+released after the driver is gone. A control `ADDriver` subclass that chains to
+the base runs the same checks to validate them. It links the installed
+`libADTimePix` and an ADCore that contains areaDetector/ADCore PR #619.

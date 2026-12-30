@@ -2218,9 +2218,9 @@ void ADTimePix::shutdownPortDriver() {
 
     stopAndJoinStreamWorkers();
 
-#ifdef ASYN_DESTRUCTIBLE
-    asynPortDriver::shutdownPortDriver();
-#endif
+    // Chain to the NDArray base (stops pool allocations, joins its queue-count
+    // thread, releases cached pArrays[], then performs asynPortDriver shutdown).
+    ADDriver::shutdownPortDriver();
 }
 
 ADTimePix::~ADTimePix(){

@@ -42,6 +42,13 @@ servalProtocolFixtureTest_LIBS += Com
 servalProtocolFixtureTest_SYS_LIBS += cpr curl z
 
 TESTS += servalProtocolFixtureTest
+
+# ADCore shutdown-contract lifecycle test (links the installed driver library)
+TESTPROD_HOST += adtimepixShutdownTest
+adtimepixShutdownTest_SRCS += adtimepixShutdownTest.cpp
+adtimepixShutdownTest_LIBS += ADTimePix cpr NDPlugin ADBase xml2 asyn ca dbCore Com
+adtimepixShutdownTest_SYS_LIBS += curl z
+TESTS += adtimepixShutdownTest
 TESTSCRIPTS_HOST += $(TESTS:%=%.t)
 
 include $(TOP)/configure/RULES
